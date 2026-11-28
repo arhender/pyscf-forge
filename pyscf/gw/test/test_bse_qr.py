@@ -18,6 +18,7 @@ import numpy as np
 from pyscf import gto, scf, dft
 from pyscf.gw.gw_ac import GWAC
 from pyscf.gw.bse import BSE
+from pyscf.gw.bse_lowmem import BSELowMem
 from pyscf.gw.bse_qr import QRBSE, beta_parallel
 from pyscf.gw.qp_shift import scissor_shift
 
@@ -146,6 +147,21 @@ class KnownValues(unittest.TestCase):
         self.assertLess(errs[1], 2e-3 * abs(ref).max())
         self.assertAlmostEqual(errs[0] / errs[1], 10, 0)
         self.assertTrue(np.all(delta['linear'] >= 0))
+
+    def test_bselowmem_input(self):
+        # a BSELowMem object holds only the oo/ov/vv integral blocks (_SpinLpq); QRBSE adopts
+        # them and must give the same response as from the full-tensor BSE object
+        ref = QRBSE(BSE(gw))
+        bse = BSELowMem(gw)
+        qr = QRBSE(bse)
+        # the blocks are used as they are, not copied (the point of the low-memory path)
+        self.assertIs(qr._store.bare['ov'], bse.Lpq.spins[0].b['ov'])
+        self.assertAlmostEqual(abs(qr.Lpq - ref.Lpq).max(), 0, 12)
+        self.assertAlmostEqual(abs(qr.polarizability(0.1) - ref.polarizability(0.1)).max(), 0, 9)
+        self.assertAlmostEqual(abs(qr.hyperpolarizability(0.03, 0.05)
+                                   - ref.hyperpolarizability(0.03, 0.05)).max(), 0, 8)
+        qr.solver = ref.solver = 'direct'
+        self.assertAlmostEqual(abs(qr.get_excited_states(3)[0] - ref.get_excited_states(3)[0]).max(), 0, 10)
 
     def test_bse_tda_rejected(self):
         # the response is always that of the full BSE; TDA = True used to be silently ignored
