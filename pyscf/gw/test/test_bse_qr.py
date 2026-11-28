@@ -180,6 +180,25 @@ class KnownValues(unittest.TestCase):
         ov = np.einsum('nia,nia->n', X, X_dir) - np.einsum('nia,nia->n', Y, Y_dir)
         self.assertAlmostEqual(abs(abs(ov) - 1).max(), 0, 6)
 
+    def test_iterative_excited_states_unscreened(self):
+        # the Davidson solver used to refuse screening=False (bare kernel: DF-TDHF here)
+        ref = QRBSE(mf_hf, screening=False)
+        ref.solver = 'direct'
+        e_dir = ref.get_excited_states(4)[0]
+        qr = QRBSE(mf_hf, screening=False)
+        qr.max_dense_dim = 0
+        qr.davidson_conv_tol = 1e-8
+        self.assertAlmostEqual(abs(qr.get_excited_states(4)[0] - e_dir).max(), 0, 9)
+
+    def test_gw_object_not_modified(self):
+        # a GW object without integrals used to get gw.with_df attached by QRBSE
+        g = GWAC(mf_ks)
+        qr = QRBSE(g, screening=False)
+        self.assertIsNone(getattr(g, 'with_df', None))
+        # an unrun GWAC carries the mean-field energies, so it matches mean-field input
+        ref = QRBSE(mf_ks, screening=False)
+        self.assertAlmostEqual(abs(qr.polarizability(0.1) - ref.polarizability(0.1)).max(), 0, 10)
+
     def test_block_linear_solver_vs_gmres(self):
         qr = QRBSE(gw)
         qr.linear_solver = 'gmres'

@@ -198,6 +198,9 @@ class TDDFTQuadraticResponse(QuadraticResponseBase):
         td.nstates = nstates
         td.conv_tol = min(td.conv_tol, 1e-9)
         td.kernel()
+        if not np.all(td.converged):
+            raise RuntimeError('%s excited states not converged (converged: %s, energies %s)'
+                               % (self._label, td.converged, td.e))
         X = np.array([xy[0].ravel() for xy in td.xy])
         Y = np.array([xy[1].ravel() for xy in td.xy])
         return td.e, X, Y

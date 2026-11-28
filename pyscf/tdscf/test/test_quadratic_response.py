@@ -172,6 +172,20 @@ class KnownValues(unittest.TestCase):
         with self.assertRaises(ValueError):
             qr.two_photon_absorption(nstates=4, frequencies=[(0.1, None)] * 3)
 
+    def test_iterative_excited_states(self):
+        # above max_dense_dim the states come from pyscf's TDDFT Davidson solver
+        mf = _run_mf('PBE0')
+        ref = QRTDDFT(mf)
+        ref.solver = 'direct'
+        e_dir, X_dir, Y_dir = ref.get_excited_states(4)
+        qr = QRTDDFT(mf)
+        qr.max_dense_dim = 0
+        exci, X, Y = qr.get_excited_states(4)
+        self.assertAlmostEqual(abs(exci - e_dir).max(), 0, 8)
+        # same eigenvectors up to sign, normalized to X.X - Y.Y = 1
+        ov = np.einsum('nia,nia->n', X, X_dir) - np.einsum('nia,nia->n', Y, Y_dir)
+        self.assertAlmostEqual(abs(abs(ov) - 1).max(), 0, 5)
+
     def test_tdhf_matches_bse_qr(self):
         try:
             from pyscf.gw.bse_qr import QRBSE

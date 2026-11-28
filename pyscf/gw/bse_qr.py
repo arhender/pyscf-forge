@@ -91,6 +91,8 @@ Two-photon transition moments come from the residue of the quadratic response fu
 with z_N the spin-adapted BSE eigenvector normalized to X.X - Y.Y = 1.
 '''
 
+import copy
+
 import numpy as np
 import scipy.linalg
 
@@ -289,9 +291,12 @@ class BSEQuadraticResponse(QuadraticResponseBase):
                 L = L[0]
             if not (isinstance(L, np.ndarray) and L.ndim == 3):
                 L = None
-                if getattr(gw, 'with_df', None) is None:
-                    gw.initialize_df(auxbasis=getattr(gw, 'auxbasis', None))
-                with_df = gw.with_df
+                with_df = getattr(gw, 'with_df', None)
+                if with_df is None:
+                    # the DF object gw.initialize_df would create, without attaching it to gw
+                    gw_copy = copy.copy(gw)
+                    gw_copy.initialize_df(auxbasis=getattr(gw, 'auxbasis', None))
+                    with_df = gw_copy.with_df
         elif hasattr(obj, 'mo_energy') and hasattr(obj, 'mol'):
             mf = obj
             if np.asarray(mf.mo_energy).ndim != 1:
@@ -592,8 +597,6 @@ class BSEQuadraticResponse(QuadraticResponseBase):
         pyscf.tdscf._lr_eig.real_eig on the integral-block matrix-vector products.  Tracks
         nstates + davidson_extra_roots roots and returns the lowest nstates.'''
         from pyscf.tdscf import _lr_eig
-        if not self.screening:
-            raise NotImplementedError('Use solver="direct" for unscreened excited states.')
         self._check_built()
         log = logger.new_logger(self)
         dim = self.nocc * (self.nmo - self.nocc)
