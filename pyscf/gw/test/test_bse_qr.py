@@ -67,6 +67,18 @@ class KnownValues(unittest.TestCase):
             self.assertAlmostEqual(abs(apb @ zp - d * zp - (gai + gia)).max(), 0, 10)
             self.assertAlmostEqual(abs(amb @ zm - d * zm - (gai - gia)).max(), 0, 10)
 
+    def test_screening_changed_after_use(self):
+        # regression: the screened integrals, dense A+-B and excited states of the first
+        # calculation were kept after changing `screening`
+        qr = QRBSE(mf_hf, screening=True)
+        qr.solver = 'direct'
+        qr.get_excited_states(3)
+        qr.screening = False
+        ref = QRBSE(mf_hf, screening=False)
+        ref.solver = 'direct'
+        self.assertAlmostEqual(abs(qr.polarizability(0.1) - ref.polarizability(0.1)).max(), 0, 9)
+        self.assertAlmostEqual(abs(qr.get_excited_states(3)[0] - ref.get_excited_states(3)[0]).max(), 0, 9)
+
     def test_iterative_vs_direct(self):
         qr = QRBSE(gw)
         qr.solver = 'direct'

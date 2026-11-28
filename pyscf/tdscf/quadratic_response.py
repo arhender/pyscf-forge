@@ -90,6 +90,9 @@ class TDDFTQuadraticResponse(QuadraticResponseBase):
             log.info('xc = %s', self._scf.xc)
             log.info('xc hyperkernel = %s', self.hyperkernel)
 
+    def _build_key(self):
+        return (self.hyperkernel,)
+
     def build(self):
         '''Set up the response function and, for DFT, the XC hyperkernel on the grid.'''
         mf = self._scf

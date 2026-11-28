@@ -370,6 +370,9 @@ class BSEQuadraticResponse(QuadraticResponseBase):
             log.info('DIAGNOSTIC: reference XC hyperkernel added to second-order kernel (%s)',
                      getattr(self._mf, 'xc', None))
 
+    def _build_key(self):
+        return (self.screening, self.xc_hyperkernel)
+
     def build(self):
         '''Precompute the screened DF blocks used by the kernel contractions.
 
@@ -537,8 +540,8 @@ class BSEQuadraticResponse(QuadraticResponseBase):
     def get_dense_apb_amb(self):
         '''Dense A+B and A-B matrices (dimension nocc*nvir), built directly from the DF
         blocks (two dim x dim arrays plus small temporaries).'''
+        self._check_built()
         if self._apb is None:
-            self._check_built()
             o = self.nocc
             v = self.nmo - o
             dim = o * v

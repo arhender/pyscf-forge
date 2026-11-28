@@ -83,6 +83,19 @@ class KnownValues(unittest.TestCase):
             beta_nok = qr.hyperpolarizability()
             self.assertGreater(abs(beta_nok[2, 1, 1] - beta[2, 1, 1]), 0.1)
 
+    def test_hyperkernel_enabled_after_use(self):
+        # regression: the XC hyperkernel is set up in build(), which was not repeated when
+        # hyperkernel was switched on after a first calculation without it
+        mf = _run_mf('PBE')
+        qr = QRTDDFT(mf)
+        qr.hyperkernel = False
+        qr.solver = 'direct'
+        qr.hyperpolarizability()
+        qr.hyperkernel = True
+        ref = QRTDDFT(mf)
+        ref.solver = 'direct'
+        self.assertAlmostEqual(abs(qr.hyperpolarizability() - ref.hyperpolarizability()).max(), 0, 8)
+
     def test_iterative_vs_direct(self):
         qr = QRTDDFT(_run_mf('PBE0'))
         qr.solver = 'direct'

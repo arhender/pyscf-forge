@@ -131,7 +131,7 @@ class QuadraticResponseBase(lib.StreamObject):
         self.gauge_origin = (0.0, 0.0, 0.0)
         self.max_dense_dim = 3000
 
-        # intermediates
+        # intermediates; _built holds the _build_key() of the last build, False before it
         self._built = False
         self._apb = None
         self._amb = None
@@ -169,13 +169,23 @@ class QuadraticResponseBase(lib.StreamObject):
     def _dump_method_flags(self, log):
         pass
 
+    def _build_key(self):
+        '''Settings that the intermediates of build() depend on.  Subclasses return a tuple of
+        those attributes; changing any of them makes the next calculation rebuild.'''
+        return None
+
     def build(self):
-        '''Precompute method-specific intermediates.  Subclasses call this at the end.'''
-        self._built = True
+        '''Precompute method-specific intermediates.  Subclasses call this at the end.
+
+        The dense matrices and excited states cached by earlier calculations may belong to
+        other settings, so they are discarded.'''
+        self._apb = self._amb = None
+        self.exci = self.X_vec = self.Y_vec = None
+        self._built = self._build_key()
         return self
 
     def _check_built(self):
-        if not self._built:
+        if self._built is False or self._built != self._build_key():
             self.build()
 
     # ------------------------------------------------------- method interface
@@ -226,8 +236,8 @@ class QuadraticResponseBase(lib.StreamObject):
 
     def get_dense_apb_amb(self):
         '''Dense A+B and A-B matrices (dimension nocc*nvir), built from get_kernel.'''
+        self._check_built()
         if self._apb is None:
-            self._check_built()
             o = self.nocc
             v = self.nmo - o
             dim = o * v

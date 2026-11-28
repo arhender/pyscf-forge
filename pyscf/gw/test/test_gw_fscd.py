@@ -162,6 +162,26 @@ class KnownValues(unittest.TestCase):
         eb = qb.get_excited_states(3)[0]
         self.assertAlmostEqual(abs(ea - eb).max(), 0, 5)
 
+    def test_orbs_changed_between_kernels(self):
+        # regression: the cached integrals and orbital list of the first kernel() were reused,
+        # pairing the new gw.orbs with the old ones (QP energies off by ~0.3 Ha)
+        orbs = [nocc - 2, nocc - 1, nocc, nocc + 1]
+        for lowmem in (False, True):
+            with self.subTest(lowmem_ints=lowmem):
+                gw = GWFSCD(mf)
+                gw.lowmem_ints = lowmem
+                gw.orbs = [nocc - 1, nocc]
+                gw.kernel()
+                gw.orbs = orbs
+                gw.kernel()
+                ref = GWFSCD(mf)
+                ref.lowmem_ints = lowmem
+                ref.orbs = orbs
+                ref.kernel()
+                self.assertAlmostEqual(abs(gw.mo_energy[orbs] - ref.mo_energy[orbs]).max(), 0, 6)
+                p = nocc - 2
+                self.assertAlmostEqual(abs(gw.get_sigma_c(p, -0.5) - ref.get_sigma_c(p, -0.5)), 0, 6)
+
 if __name__ == '__main__':
     print('Full tests for fsCD-GW')
     unittest.main()

@@ -79,7 +79,9 @@ def get_static_sigma_fscd(gw, Lpq, orbs_frz, mo_energy_frz, mo_coeff_frz, mo_occ
     if Lpq is None:
         raise NotImplementedError('fsCD-qsGW needs the MO integrals in memory (outcore not supported)')
     gw._fs = None
-    gw._fs_ints = {'orbs_frz': list(orbs_frz), 'Lpq': Lpq, 'mo_energy_mf': mo_energy_frz}
+    # integrals of the current qsGW orbitals; the key keeps prepare() from replacing them
+    gw._fs_ints = {'orbs_frz': list(orbs_frz), 'Lpq': Lpq, 'mo_energy_mf': mo_energy_frz,
+                   'key': gw_fscd._ints_key(gw)}
     gw_fscd.setup(gw, mo_energy_g=mo_energy_frz, mo_energy_w=mo_energy_frz, ef=ef)
     for k, p in enumerate(orbs_frz):
         nfrz_sigma[k, k] = gw_fscd.get_sigma_c(gw, k, mo_energy_frz[p]).real
