@@ -147,6 +147,24 @@ class KnownValues(unittest.TestCase):
         self.assertAlmostEqual(errs[0] / errs[1], 10, 0)
         self.assertTrue(np.all(delta['linear'] >= 0))
 
+    def test_bse_tda_rejected(self):
+        # the response is always that of the full BSE; TDA = True used to be silently ignored
+        bse = BSE(gw)
+        bse.TDA = True
+        with self.assertRaisesRegex(NotImplementedError, 'TDA'):
+            QRBSE(bse)
+
+    def test_bse_released_lpq_rejected(self):
+        # core BSE releases Lpq at the end of its kernel with delete_lpq; this used to fail
+        # with an unexplained TypeError
+        bse = BSE(gw)
+        bse.delete_lpq = True
+        bse.nroot = 2
+        bse.kernel('s')
+        self.assertIsNone(bse.Lpq)
+        with self.assertRaisesRegex(RuntimeError, 'GW object'):
+            QRBSE(bse)
+
     def test_iterative_excited_states(self):
         qr = QRBSE(gw)
         qr.solver = 'direct'

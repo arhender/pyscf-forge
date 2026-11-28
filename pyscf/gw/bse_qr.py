@@ -247,6 +247,9 @@ class BSEQuadraticResponse(QuadraticResponseBase):
         filled in by a scissor shift (see pyscf.gw.qp_shift.scissor_shift) unless
         scissor=False.  The GW object itself is not modified.  A BSE object must already
         carry complete quasiparticle energies; apply scissor_shift to the GW object first.
+        The response is always that of the full BSE, so a BSE object with TDA = True is
+        rejected, and so is one whose Lpq was released by its kernel (delete_lpq = True);
+        pass the GW object in that case.
 
         Integrals: a full MO DF tensor already held by the BSE/GW object (Lpq) is used
         through views; otherwise (e.g. GWFSCD with lowmem_ints, BSELowMem, mean-field input)
@@ -260,6 +263,13 @@ class BSEQuadraticResponse(QuadraticResponseBase):
             bse = obj
             if bse.nspin != 1:
                 raise NotImplementedError('BSE quadratic response is implemented for restricted references only.')
+            if bse.TDA:
+                raise NotImplementedError(
+                    'BSE quadratic response is implemented for the full BSE only; set bse.TDA = False.')
+            if bse.Lpq is None:
+                raise RuntimeError(
+                    'The BSE object holds no DF integrals (bse.Lpq was released, e.g. by '
+                    'delete_lpq = True). Pass the GW object to QRBSE instead.')
             mf, mol = bse.mf, bse.mol
             mo_energy, mo_coeff, nocc = bse.mo_energy[0], bse.mo_coeff[0], int(bse.nocc[0])
             verbose, stdout = bse.verbose, bse.stdout

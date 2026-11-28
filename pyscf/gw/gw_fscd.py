@@ -442,16 +442,16 @@ def prepare(gw):
     exchange self-energy and mean-field vxc.  Cached on the object and rebuilt when gw.orbs or
     gw.frozen change.'''
     set_frozen_orbs(gw)
+    key = _ints_key(gw)
     ints = gw._fs_ints
     if ints is not None:
-        if ints.get('key') == _ints_key(gw):
+        if ints['key'] == key:
             return ints
-        # the cached self-energy machinery belongs to the old orbitals; the full MO integrals
-        # depend on the frozen orbitals only, the window integrals also on gw.orbs
-        gw._fs = None
-        if ints.get('key', (None, None))[1] != _ints_key(gw)[1] and gw.Lpq is ints['Lpq']:
+        # gw._fs was set up for the old orbitals.  The full MO integrals depend only on the
+        # frozen orbitals (the window integrals of lowmem_ints also on gw.orbs).
+        gw._fs = gw._fs_ints = None
+        if ints['key'][1] != key[1] and gw.Lpq is ints['Lpq']:
             gw.Lpq = None
-        gw._fs_ints = None
     mf = gw._scf
     nocc = gw.nocc
     mo_coeff_frz = _mo_without_core(gw, gw.mo_coeff)
@@ -481,7 +481,7 @@ def prepare(gw):
         gw.vk = -einsum('Lpi,Liq->pq', Lpq[:, :, :nocc], Lpq[:, :nocc, :])
     else:
         gw.vk = gw.get_sigma_exchange(mo_coeff=mo_coeff_frz)
-    gw._fs_ints = {'orbs_frz': list(gw.orbs_frz), 'Lpq': Lpq, 'key': _ints_key(gw),
+    gw._fs_ints = {'orbs_frz': list(gw.orbs_frz), 'Lpq': Lpq, 'key': key,
                    'mo_energy_mf': _mo_energy_without_core(gw, mf.mo_energy)}
     return gw._fs_ints
 
@@ -744,7 +744,8 @@ class GWFSCD(GWCD):
     def get_sigma_c(self, p, omega):
         '''Correlation self-energy Sigma^c_pp(omega) (complex, a.u.) of orbital p (index in the
         full MO space, must be in self.orbs) at one or several real frequencies.'''
-        self._check_input()
+        if self._fs is None:
+            self._check_input()
         prepare(self)        # discards self._fs if gw.orbs or gw.frozen changed
         if self._fs is None:
             setup(self)

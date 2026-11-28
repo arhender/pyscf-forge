@@ -131,8 +131,9 @@ class QuadraticResponseBase(lib.StreamObject):
         self.gauge_origin = (0.0, 0.0, 0.0)
         self.max_dense_dim = 3000
 
-        # intermediates; _built holds the _build_key() of the last build, False before it
+        # intermediates
         self._built = False
+        self._built_key = None      # _build_key() at the last build
         self._apb = None
         self._amb = None
 
@@ -181,11 +182,12 @@ class QuadraticResponseBase(lib.StreamObject):
         other settings, so they are discarded.'''
         self._apb = self._amb = None
         self.exci = self.X_vec = self.Y_vec = None
-        self._built = self._build_key()
+        self._built = True
+        self._built_key = self._build_key()
         return self
 
     def _check_built(self):
-        if self._built is False or self._built != self._build_key():
+        if not self._built or self._built_key != self._build_key():
             self.build()
 
     # ------------------------------------------------------- method interface
