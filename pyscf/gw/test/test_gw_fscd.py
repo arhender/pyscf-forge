@@ -211,16 +211,18 @@ class KnownValues(unittest.TestCase):
                 gw.orbs = [nocc - 1, nocc]
                 gw.kernel()
                 gw.orbs = orbs
-                gw.kernel()
                 ref = GWFSCD(mf)
                 ref.lowmem_ints = lowmem
                 ref.orbs = orbs
+                # compare Sigma^c before the QP iterations: both objects then sample W on the same
+                # real grid (built from the mean-field energies).  After kernel() the grids also
+                # contain samples from the QP iterates, which differ at ~1e-13 between the
+                # objects and are amplified by the AAA fits to ~1e-4 Ha.
+                p = nocc - 2
+                self.assertAlmostEqual(abs(gw.get_sigma_c(p, -0.5) - ref.get_sigma_c(p, -0.5)), 0, 10)
+                gw.kernel()
                 ref.kernel()
                 self.assertAlmostEqual(abs(gw.mo_energy[orbs] - ref.mo_energy[orbs]).max(), 0, 6)
-                # the real samples added on the fly follow the QP iterates, which differ between
-                # the two objects at ~1e-13; the AAA fits amplify this to up to ~8e-5 Ha
-                p = nocc - 2
-                self.assertAlmostEqual(abs(gw.get_sigma_c(p, -0.5) - ref.get_sigma_c(p, -0.5)), 0, delta=1e-4)
 
 if __name__ == '__main__':
     print('Full tests for fsCD-GW')
