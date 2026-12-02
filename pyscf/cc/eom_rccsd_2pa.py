@@ -429,4 +429,24 @@ class EOMEESinglet2PA(eom_rccsd.EOMEESinglet):
         self.tpa_cross_section = None
         self.tpa_frequencies = None
 
+    def get_diag(self, imds=None):
+        '''Diagonal of Hbar, the preconditioner of the Davidson and GMRES solvers.
+
+        Unlike eom_rccsd.EOMEESinglet.get_diag, this reuses imds, and it includes the
+        (aa|bb) term of the doubles diagonal for density-fitted integrals
+        (pyscf.cc.dfccsd), where eris.vvvv is None and eeccsd_diag omits it.
+        '''
+        if imds is None: imds = self.make_imds()
+        diag = eom_rccsd.eeccsd_diag(self, imds)[0]
+        eris = imds.eris
+        if eris.vvvv is None and getattr(eris, 'vvL', None) is not None:
+            nvir = imds.t1.shape[1]
+            # rows (aa|L) of the lower-triangular packed (ab|L)
+            idx = np.arange(nvir) * (np.arange(nvir) + 3) // 2
+            vdiag = np.asarray(eris.vvL[idx])
+            d1, d2 = self.vector_to_amplitudes(diag)
+            d2 += vdiag.dot(vdiag.T)
+            diag = self.amplitudes_to_vector(d1, d2)
+        return diag
+
     two_photon_absorption = two_photon_absorption

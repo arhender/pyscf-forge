@@ -24,8 +24,8 @@ conventional CCSD.
 import itertools
 import unittest
 import numpy as np
-from pyscf import gto, scf, cc, fci
-from pyscf.cc import rccsd, dfccsd
+from pyscf import gto, scf, cc, fci, ao2mo
+from pyscf.cc import rccsd, dfccsd, eom_rccsd
 from pyscf.cc import eom_rccsd_2pa, eom_rccsd_3pa
 
 
@@ -65,6 +65,17 @@ class KnownValues(unittest.TestCase):
         for eom in eoms.values():
             self.assertIsInstance(eom._cc, dfccsd.RCCSD)
             self.assertIsNone(eom.make_imds().eris.vvvv)
+
+    def test_diag(self):
+        # get_diag adds the (aa|bb) term that eeccsd_diag omits for DF integrals; the
+        # result must equal eeccsd_diag with the fitted vvvv stored in full
+        for eom in eoms.values():
+            imds = eom.make_imds()
+            diag = eom.get_diag(imds)
+            vvL = np.asarray(imds.eris.vvL)
+            imds.eris.vvvv = ao2mo.restore(1, vvL.dot(vvL.T), imds.t1.shape[1])
+            ref = eom_rccsd.eeccsd_diag(eom, imds)[0]
+            self.assertAlmostEqual(abs(diag - ref).max(), 0, 12)
 
     def test_eta_vector(self):
         rng = np.random.default_rng(4)
