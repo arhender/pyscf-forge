@@ -61,16 +61,48 @@ def _random_amplitudes(eom, rng):
 
 class KnownValues(unittest.TestCase):
     def test_df_integrals(self):
-        # the tests below must run with the density-fitted vvvv contraction
+        # The other tests run with the fitted vvvv stored (cache_df_vvvv, the default);
+        # test_cached_vvvv compares that with the density-fitted contraction
         for eom in eoms.values():
             self.assertIsInstance(eom._cc, dfccsd.RCCSD)
-            self.assertIsNone(eom.make_imds().eris.vvvv)
+            eris = eom.make_imds().eris
+            self.assertIsInstance(eris, eom_rccsd_2pa._DFERIsWithVVVV)
+            vvL = np.asarray(eris.vvL)
+            self.assertAlmostEqual(abs(eris.vvvv - vvL.dot(vvL.T)).max(), 0, 12)
 
-    def test_diag(self):
-        # get_diag adds the (aa|bb) term that eeccsd_diag omits for DF integrals; the
-        # result must equal eeccsd_diag with the fitted vvvv stored in full
+    def test_cached_vvvv(self):
+        # matvec, l_matvec and the diagonal with and without the stored vvvv
+        rng = np.random.default_rng(8)
         for eom in eoms.values():
             imds = eom.make_imds()
+            eom.cache_df_vvvv = False
+            try:
+                ref = eom.make_imds()
+            finally:
+                eom.cache_df_vvvv = True
+            self.assertIsNone(ref.eris.vvvv)
+            self.assertIsNotNone(imds.eris.vvvv)
+            x = rng.standard_normal(eom.vector_size())
+            hx = eom.matvec(x, imds)
+            self.assertAlmostEqual(abs(hx - eom.matvec(x, ref)).max() / abs(hx).max(), 0, 12)
+            hx = eom.l_matvec(x, imds)
+            self.assertAlmostEqual(abs(hx - eom.l_matvec(x, ref)).max() / abs(hx).max(), 0, 12)
+            self.assertAlmostEqual(abs(eom.get_diag(imds) - eom.get_diag(ref)).max(), 0, 12)
+
+        # the cache is skipped when it does not fit, and the input is not modified
+        eris = eom._cc.ao2mo()
+        self.assertIs(eom_rccsd_2pa.cache_df_vvvv(eom._cc, eris, max_memory=0), eris)
+        cached = eom_rccsd_2pa.cache_df_vvvv(eom._cc, eris)
+        self.assertIsNotNone(cached.vvvv)
+        self.assertIsNone(eris.vvvv)
+
+    def test_diag(self):
+        # Without the stored vvvv, get_diag adds the (aa|bb) term that eeccsd_diag
+        # omits for DF integrals; the result must equal eeccsd_diag with the fitted
+        # vvvv stored in full
+        for eom in eoms.values():
+            imds = eom_rccsd.EOMEESinglet.make_imds(eom)
+            self.assertIsNone(imds.eris.vvvv)
             diag = eom.get_diag(imds)
             vvL = np.asarray(imds.eris.vvL)
             imds.eris.vvvv = ao2mo.restore(1, vvL.dot(vvL.T), imds.t1.shape[1])

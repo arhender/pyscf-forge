@@ -59,9 +59,14 @@ density-fitted CCSD works without changes:
 
 pyscf.cc.dfccsd fits only the vvvv integrals, which it rebuilds from three-index
 tensors in every matrix-vector product. The other integral blocks and the EOM
-intermediates are stored as in conventional CCSD. This removes the O(v^4) storage
-but not the O(o v^3) storage, and it is slower than conventional CCSD when vvvv
-fits in memory.
+intermediates are stored as in conventional CCSD, so the O(o v^3) storage remains.
+Rebuilding vvvv makes the many response solves several times slower than with
+conventional CCSD. When the fitted vvvv fits in half of the free memory, make_imds
+therefore stores it (cache_df_vvvv, see cache_df_vvvv()), and Lambda, the left
+eigenvectors and the response equations run at the speed of conventional CCSD.
+Set eom.cache_df_vvvv = False to keep the O(v^4) storage out of memory. The
+ground-state CCSD solve does not go through the EOM object; to cache vvvv there
+too, run mycc.kernel(eris=cache_df_vvvv(mycc, mycc.ao2mo())).
 
 The auxiliary basis is mycc.with_df. With a density-fitted SCF, this is the SCF's
 JK-fitting basis. dfccsd.RCCSD(mf) on a conventional SCF uses
@@ -79,7 +84,7 @@ import scipy.sparse.linalg
 from pyscf import lib
 from pyscf.lib import logger
 from pyscf.data import nist
-from pyscf.cc import eom_rccsd
+from pyscf.cc import eom_rccsd, ccsd, dfccsd
 
 # Rotational averages delta = (F dF + G dG + H dH) / 30 with dF = S_aa,bb,
 # dG = S_ab,ab, dH = S_ab,ba (McClain).  Eq. 30 of Nanda & Krylov gives F, G, H =
@@ -368,17 +373,19 @@ def two_photon_absorption(eom, nstates=None, states=None, frequencies=None, gamm
     mycc = eom._cc
     if eom.e is None:
         eom.kernel(nroots=nstates or 1)
+    # the same integrals (with the fitted vvvv stored, for DF) for Lambda, the left
+    # eigenvectors and the response equations
+    imds = eom.make_imds()
     if mycc.l1 is None or mycc.l2 is None:
-        mycc.solve_lambda()
+        mycc.solve_lambda(eris=imds.eris)
     if eom.v_left is None:
-        eom.v_left = eom.eeccsd_left_eigenvectors()
+        eom.v_left = eom.eeccsd_left_eigenvectors(imds)
     e = np.atleast_1d(eom.e)
     if states is None:
         states = range(e.size)
     states = list(states)
     freqs = _resolve_frequencies(e[states], frequencies)
 
-    imds = eom.make_imds()
     diag = eom.get_diag(imds)
     mu, mu_core = dipole_integrals(eom)
     m_0f = np.empty((len(states), 3, 3))
@@ -410,24 +417,65 @@ def two_photon_absorption(eom, nstates=None, states=None, frequencies=None, gamm
     return e[states], m_0f, m_f0, delta, sigma
 
 
+class _DFERIsWithVVVV(dfccsd._ChemistsERIs):
+    '''Density-fitted CCSD integrals with the fitted vvvv stored in memory (4-fold
+    packed, as in conventional CCSD). The vvvv contractions use the stored block
+    instead of rebuilding it from vvL on every call.'''
+    def _contract_vvvv_t2(self, mycc, t2, direct=False, out=None, verbose=None):
+        assert not direct
+        return ccsd._ChemistsERIs._contract_vvvv_t2(self, mycc, t2, False, out, verbose)
+
+
+def cache_df_vvvv(mycc, eris, max_memory=None):
+    '''Density-fitted integrals (eris.vvvv is None, eris.vvL present) with the fitted
+    vvvv = vvL vvL^T stored, if it fits in half of the free memory. Other integrals
+    are returned unchanged. The input object is not modified.'''
+    if eris.vvvv is not None or getattr(eris, 'vvL', None) is None:
+        return eris
+    log = logger.new_logger(mycc)
+    nvir_pair, naux = eris.vvL.shape
+    need = (nvir_pair**2 + nvir_pair * naux) * 8e-6
+    if max_memory is None:
+        max_memory = mycc.max_memory - lib.current_memory()[0]
+    if need > max_memory * .5:
+        log.info('Fitted vvvv (%.0f MB) not stored; rebuilt from vvL in each contraction', need)
+        return eris
+    cached = _DFERIsWithVVVV.__new__(_DFERIsWithVVVV)
+    cached.__dict__.update(eris.__dict__)
+    vvL = np.asarray(eris.vvL)
+    cached.vvvv = lib.ddot(vvL, vvL.T)
+    log.debug('Fitted vvvv (%.0f MB) stored in memory', need)
+    return cached
+
+
 class EOMEESinglet2PA(eom_rccsd.EOMEESinglet):
     '''EOM-EE-CCSD singlet states with two-photon absorption
 
     Attributes:
         tpa_conv_tol : relative residual of the response equations (1e-8)
         tpa_max_cycle : maximum GMRES restarts per response equation (200)
+        cache_df_vvvv : for density-fitted CCSD, store the fitted vvvv in memory when
+            it fits in half of the free memory, instead of rebuilding it in every
+            matrix-vector product (True)
     '''
     _keys = {'tpa_conv_tol', 'tpa_max_cycle', 'tpa_moments', 'tpa_strength',
-             'tpa_cross_section', 'tpa_frequencies'}
+             'tpa_cross_section', 'tpa_frequencies', 'cache_df_vvvv'}
 
     def __init__(self, cc):
         eom_rccsd.EOMEESinglet.__init__(self, cc)
         self.tpa_conv_tol = 1e-8
         self.tpa_max_cycle = 200
+        self.cache_df_vvvv = True
         self.tpa_moments = None
         self.tpa_strength = None
         self.tpa_cross_section = None
         self.tpa_frequencies = None
+
+    def make_imds(self, eris=None):
+        if eris is None: eris = self._cc.ao2mo()
+        if self.cache_df_vvvv:
+            eris = cache_df_vvvv(self._cc, eris)
+        return eom_rccsd.EOMEESinglet.make_imds(self, eris)
 
     def get_diag(self, imds=None):
         '''Diagonal of Hbar, the preconditioner of the Davidson and GMRES solvers.

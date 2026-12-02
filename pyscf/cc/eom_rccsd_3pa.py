@@ -403,17 +403,19 @@ def three_photon_absorption(eom, nstates=None, states=None, frequencies=None,
         scheme = getattr(eom, 'tpa3_scheme', 'mixed')
     if eom.e is None:
         eom.kernel(nroots=nstates or 1)
+    # the same integrals (with the fitted vvvv stored, for DF) for Lambda, the left
+    # eigenvectors and the response equations
+    imds = eom.make_imds()
     if mycc.l1 is None or mycc.l2 is None:
-        mycc.solve_lambda()
+        mycc.solve_lambda(eris=imds.eris)
     if eom.v_left is None:
-        eom.v_left = eom.eeccsd_left_eigenvectors()
+        eom.v_left = eom.eeccsd_left_eigenvectors(imds)
     e = np.atleast_1d(eom.e)
     if states is None:
         states = range(e.size)
     states = list(states)
     freqs = _resolve_frequencies(e[states], frequencies)
 
-    imds = eom.make_imds()
     diag = eom.get_diag(imds)
     mu, mu_core = dipole_integrals(eom)
     conv_tol = getattr(eom, 'tpa_conv_tol', 1e-8)

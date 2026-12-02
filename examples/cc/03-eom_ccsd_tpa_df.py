@@ -4,8 +4,9 @@
 Two- and three-photon absorption of EOM-EE-CCSD singlet states with
 density-fitted CCSD (pyscf.cc.dfccsd.RCCSD), and the choice of auxiliary basis.
 
-pyscf.cc.dfccsd fits only the vvvv integrals. This saves the O(v^4) storage but
-is slower than conventional CCSD when vvvv fits in memory.
+pyscf.cc.dfccsd fits only the vvvv integrals. The EOM object stores the fitted
+vvvv when it fits in memory (eom.cache_df_vvvv), so that the response equations
+are not slowed down by rebuilding it.
 '''
 
 from pyscf import gto, scf, cc, df
