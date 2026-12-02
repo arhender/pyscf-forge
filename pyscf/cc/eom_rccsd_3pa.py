@@ -61,6 +61,10 @@ Conventions are those of eom_rccsd_2pa: right-type vectors (x0, X1, X2) and
 left-type vectors (y0, Y1, Y2) are stored as the reference component and the alpha
 and alpha-beta spin-orbital amplitudes, and are contracted with the spin-summed
 <Y|X> = y0 x0 + 2 Y1.X1 + (2 Y2 - Y2^T).X2.
+
+Density-fitted CCSD (pyscf.cc.dfccsd.RCCSD) works as described in eom_rccsd_2pa,
+including the choice of auxiliary basis. eta_vector also reads eris.ovov, which
+the density-fitted integrals store in full.
 '''
 
 import itertools

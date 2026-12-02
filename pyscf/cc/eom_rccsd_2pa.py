@@ -48,6 +48,30 @@ is a one-electron operator, so exp(-T1) mu exp(T1) is a one-electron operator (t
 T1-dressed mu) and the T2 series stops after one commutator in the singles and
 doubles space. xi is therefore at most quadratic in T, and every derivative of xi
 along an excitation operator is exact as a symmetric difference with unit step.
+
+Density fitting
+---------------
+The property code uses only one-electron dipole integrals. Two-electron integrals
+enter only through the CCSD, Lambda and EOM matrix-vector products of pyscf.cc, so
+density-fitted CCSD works without changes:
+
+    mycc = cc.CCSD(scf.RHF(mol).density_fit().run())   # pyscf.cc.dfccsd.RCCSD
+
+pyscf.cc.dfccsd fits only the vvvv integrals, which it rebuilds from three-index
+tensors in every matrix-vector product. The other integral blocks and the EOM
+intermediates are stored as in conventional CCSD. This removes the O(v^4) storage
+but not the O(o v^3) storage, and it is slower than conventional CCSD when vvvv
+fits in memory.
+
+The auxiliary basis is mycc.with_df. With a density-fitted SCF, this is the SCF's
+JK-fitting basis. dfccsd.RCCSD(mf) on a conventional SCF uses
+df.make_auxbasis(mol, mp2fit=True) instead. To choose the basis, set
+mycc.with_df = df.DF(mol, auxbasis=...) before mycc.kernel(). The MP2-fitting
+(RI-C) bases are smaller and are fitted to ground-state correlation energies. For
+water in cc-pVDZ, cc-pVDZ-RI gives errors of about 0.2% in the excitation
+energies and up to 2% in the 2PA and 3PA strengths. With cc-pVDZ-JKFIT the errors
+are about 0.01% and 0.07%. Check the fitting error against a larger auxiliary
+basis.
 '''
 
 import numpy as np
